@@ -1,0 +1,100 @@
+services:
+  # Consul
+  consul:
+    image: hashicorp/consul
+    ports:
+      - "8500:8500"
+    command: agent -dev -client 0.0.0.0
+
+  # Nginx
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - auth
+      - catalog-1
+      - catalog-2
+      - order
+      - graphql
+
+  # Auth
+  auth:
+    build: ./auth_service
+    environment:
+      INSTANCE_NAME: "auth"
+      PORT: "8081"
+      CONSUL_ADDR: "consul:8500"
+    depends_on:
+      - consul
+
+  # Catalog-1
+  catalog-1:
+    build: ./catalog_service
+    environment:
+      INSTANCE_NAME: "catalog-1"
+      PORT: "8082"
+      CONSUL_ADDR: "consul:8500"
+    depends_on:
+      - consul
+
+  # Catalog-2
+  catalog-2:
+    build: ./catalog_service
+    environment:
+      INSTANCE_NAME: "catalog-2"
+      PORT: "8083"
+      CONSUL_ADDR: "consul:8500"
+    depends_on:
+      - consul
+
+  order:
+    build: ./order_service
+    environment:
+      INSTANCE_NAME: "order"
+      PORT: "8084"
+      CONSUL_ADDR: "consul:8500"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+    depends_on:
+      - consul
+      - rabbitmq
+
+  graphql:
+    build: ./graphql_gateway
+    environment:
+      PORT: "8085"
+    depends_on:
+      - order
+      - catalog-1
+      - catalog-2
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"      # порт для клиентов (сервисы)
+      - "15672:15672"    # порт для Management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+
+  payment:
+    build: ./payment_service
+    environment:
+      PORT: "8086"
+      CONSUL_ADDR: "consul:8500"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+    depends_on:
+      - consul
+      - rabbitmq
+
+  notification:
+    build: ./notification_service
+    environment:
+      PORT: "8087"
+      CONSUL_ADDR: "consul:8500"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+    depends_on:
+      - consul
+      - rabbitmq
